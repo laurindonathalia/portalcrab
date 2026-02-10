@@ -1,0 +1,27 @@
+@font-face {
+    font-family: 'Leluja';
+    src: url('./woff2/LelujaOriginal-Regular.woff2') format('woff2');
+    font-weight: normal;
+    font-style: normal;
+}
+
+@font-face {
+    font-family: 'Leluja';
+    src: url('./woff2/LelujaOriginal-Bold.woff2') format('woff2');
+    font-weight: 700;
+    font-style: normal;
+}
+
+@font-face {
+    font-family: 'Leluja';
+    src: url('./woff2/LelujaOriginal-Italic.woff2') format('woff2');
+    font-weight: normal;
+    font-style: italic;
+}
+
+@font-face {
+    font-family: 'Leluja';
+    src: url('./woff2/LelujaOriginal-BoldItalic.woff2') format('woff2');
+    font-weight: 700;
+    font-style: italic;
+}

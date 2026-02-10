@@ -1,0 +1,1279 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Mapa do Artesanato Brasileiro</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&amp;family=Space+Mono:wght@400;700&amp;display=swap" rel="stylesheet"/>
+<link href="Fontes/Leluja-Original/styles.css" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons+Outlined" rel="stylesheet"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="https://cdn.tailwindcss.com?plugins=forms,typography"></script>
+<script>
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              primary: "#520F65", // Roxo principal
+              secondary: "#C4DC53", // Verde claro
+              "accent-orange": "#CC651E", // Laranja principal
+              "accent-beige": "#E7DECA", // Bege principal
+              "accent-blue": "#0B2574", // Azul Sebrae Principal
+              "support-blue": "#65B7FB", // Azul sebrae apoio
+              "support-green": "#3C7768", // Verde escuro apoio
+              "support-purple": "#764A7F", // Roxo secundário
+              "support-red": "#C15262", // Vermelho terroso secundário
+              "support-orange": "#E0834F", // Laranja secundário
+              "support-yellow": "#E2AE1A", // Amarelo mostarda secundário
+              "support-beige": "#B7AC7B", // Bege terroso secundário
+              "background-light": "#EBE7D9", // Off-white/Cream
+              "background-dark": "#1A1A1A",
+              "sidebar-light": "#F5F3EF",
+              "sidebar-dark": "#262626",
+            },
+            fontFamily: {
+              display: ["Atkinson Hyperlegible", "sans-serif"],
+              mono: ["Space Mono", "monospace"],
+              leluja: ["Leluja", "serif"],
+            },
+            borderRadius: {
+              DEFAULT: "4px",
+            },
+          },
+        },
+      };
+    </script>
+<style>
+        body { font-family: 'Atkinson Hyperlegible', sans-serif; }
+        .font-mono { font-family: 'Space Mono', monospace; }
+        .font-leluja { font-family: 'Leluja', serif; }
+        .map-container {
+            height: 400px;
+            background: #A0C4FF;
+            position: relative;
+        }
+        #map {
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        .marker {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            border: 2px solid white;
+            position: absolute;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .marker:hover { transform: scale(1.3); }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #ccc; border-radius: 10px; }
+        
+        /* Sidebar overlay styles */
+        #filterSidebar {
+            position: fixed;
+            right: 0;
+            top: 0;
+            height: 100vh;
+            width: 420px;
+            max-width: 90vw;
+            transform: translateX(100%);
+            transition: transform 0.3s ease-in-out;
+            z-index: 1000;
+            box-shadow: -4px 0 20px rgba(0, 0, 0, 0.15);
+        }
+        
+        #filterSidebar.open {
+            transform: translateX(0);
+        }
+        
+        #filterBackdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(6px);
+            z-index: 999;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease-in-out;
+        }
+        
+        #filterBackdrop.show {
+            opacity: 1;
+            pointer-events: all;
+        }
+        
+        @media (max-width: 640px) {
+            #filterSidebar {
+                width: 100vw;
+                max-width: 100vw;
+            }
+        }
+        
+        /* Categoria Colors */
+        .category-artesaos { color: #E0834F; }
+        .category-outros-atores { color: #E2AE1A; }
+        .category-centros-culturais { color: #764A7F; }
+        .category-eventos { color: #C15262; }
+        .category-lojas { color: #B7AC7B; }
+        .category-indicacoes { color: #3C7768; }
+        
+        /* Highlight para estados da região selecionada */
+        .highlighted-estado {
+            color: #520F65 !important;
+            font-weight: bold;
+            background-color: rgba(82, 15, 101, 0.08);
+            padding: 2px 4px;
+            border-radius: 2px;
+        }
+    </style>
+</head>
+<body class="bg-background-light dark:bg-background-dark text-slate-900 dark:text-white transition-colors">
+<!-- Header w/ full width background -->
+<div class="w-full bg-primary">
+<div class="mx-auto max-w-7xl px-12">
+<!-- Header -->
+<header class="text-white py-2 flex items-center justify-between">
+<div class="flex items-center space-x-8">
+<img src="Logotipos/SVG/LOGO CRAB SEBRAE.svg" alt="CRAB SEBRAE" class="h-8">
+<nav class="hidden lg:flex space-x-8 text-xs font-bold uppercase tracking-wider">
+<a class="text-accent-beige hover:text-secondary transition" href="#">Artesanato no Brasil</a>
+<a class="text-accent-beige hover:text-secondary transition" href="#">Estudos e Pesquisas</a>
+<a class="text-accent-beige hover:text-secondary transition" href="#">Canal</a>
+<a class="text-accent-beige hover:text-secondary transition" href="#">Sobre</a>
+<a class="text-accent-beige hover:text-secondary transition" href="#">Visite</a>
+</nav>
+</div>
+<button class="border border-white/30 px-3 py-1.5 rounded text-xs font-bold uppercase flex items-center hover:bg-white hover:text-primary transition">
+<span class="material-icons-outlined text-sm mr-2">open_in_new</span>
+            Área do Gestor
+        </button>
+</header>
+</div>
+</div>
+<!-- Seção de Título e Busca -->
+<div class="w-full bg-background-light dark:bg-background-dark relative z-10" style="box-shadow: 0 4px 8px 0 rgba(0, 0, 0, 0.15);">
+<div class="mx-auto max-w-7xl px-12">
+<section class="py-5 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+<div class="max-w-2xl">
+<h1 class="text-primary dark:text-secondary text-2xl font-bold uppercase mb-2 tracking-tight leading-none font-leluja">
+                Mapa do Artesanato Brasileiro
+            </h1>
+<p class="text-slate-600 dark:text-slate-400 font-display text-xs uppercase leading-relaxed">
+                Mapa interativo de territórios, saberes e agentes do artesanato no Brasil. <br/>
+                Navegue, explore e conheça as iniciativas que transformam o país.
+            </p>
+</div>
+<div class="mt-4 md:mt-0 flex items-center bg-white dark:bg-slate-800 rounded-md shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+<div class="px-3 py-2 bg-slate-50 dark:bg-slate-900 border-r border-slate-200 dark:border-slate-700 text-[10px] font-bold uppercase text-slate-500 w-20 leading-none flex items-center justify-center text-center">
+                Busque no Mapa
+            </div>
+<input class="px-3 py-2 w-48 md:w-64 bg-transparent border-none focus:ring-0 text-xs" placeholder="Artesãos, técnicas, eventos..." type="text"/>
+<button class="bg-primary p-2 text-white">
+<span class="material-icons-outlined">search</span>
+</button>
+</div>
+</section>
+</div>
+</div>
+<!-- Barra de Categorias w/ full width background -->
+<div class="w-full bg-secondary">
+<div class="mx-auto max-w-7xl px-12">
+<div class="text-primary flex flex-wrap border-b border-white/20">
+<button class="px-4 py-2 text-xs font-bold uppercase hover:bg-primary hover:text-white transition">Todos</button>
+<button class="px-4 py-2 text-xs font-bold uppercase hover:bg-primary hover:text-white transition">Artesãos</button>
+<button class="px-4 py-2 text-xs font-bold uppercase bg-primary text-white">Outros Atores</button>
+<button class="px-4 py-2 text-xs font-bold uppercase hover:bg-primary hover:text-white transition">Lojas &amp; Galerias</button>
+<button class="px-4 py-2 text-xs font-bold uppercase hover:bg-primary hover:text-white transition">Centros Culturais</button>
+<button class="px-4 py-2 text-xs font-bold uppercase hover:bg-primary hover:text-white transition">Eventos</button>
+<button class="px-4 py-2 text-xs font-bold uppercase hover:bg-primary hover:text-white transition">Indicações Geográficas</button>
+<button id="openFiltersBtn" class="ml-auto flex items-center px-4 py-2 text-primary hover:opacity-90 transition cursor-pointer" style="background-color: #A2B547;">
+<span class="material-icons-outlined mr-2">tune</span>
+<span class="text-xs font-bold uppercase">Filtros</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Backdrop blur -->
+<div id="filterBackdrop"></div>
+
+<main class="flex h-full">
+<div class="relative flex-1 map-container">
+<div id="map"></div>
+<div id="resultCard" class="absolute bottom-6 left-12 w-72 bg-white dark:bg-slate-900 rounded-lg shadow-2xl overflow-hidden z-10" style="display: none;">
+<div class="px-3 py-2 flex justify-between items-center bg-slate-50 dark:bg-slate-800">
+<span id="cardCounter" class="text-xs font-display italic text-primary">Resultado 1 de 20</span>
+<button id="closeCard" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">
+<span class="material-icons-outlined text-lg">close</span>
+</button>
+</div>
+<div class="relative h-32 overflow-hidden">
+<img id="cardImage" alt="Artesão em sua oficina" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCzOrerWyc-YENj-GNGaGOjpFRciqRWvgWvDk6E7hc26Zul7lP4QdPkjDQhnckgndmlky4SuWDXx-bbgkJvXTsNfz0rlqaHaL2KTiH69QbRJAyVMHBN7eDVAck3X3dZqM2B8D1Gfuecufx7f8kGKzHniRc2k4vthfypp-LjGe6l3E8QyxYxOYhLZHZZrcc3olSSoKAnoEGfdUQDRFZ3EFMp6uYl2-IURIyNq6b2i8topbbDEOXZxbDZJUPHO6bKp4oRz3_uXcGvQw"/>
+<button id="prevCard" class="absolute left-2 top-1/2 -translate-y-1/2 bg-white hover:bg-slate-100 p-1 rounded-full shadow-lg text-slate-700 transition">
+<span class="material-icons-outlined text-lg">chevron_left</span>
+</button>
+<button id="nextCard" class="absolute right-2 top-1/2 -translate-y-1/2 bg-white hover:bg-slate-100 p-1 rounded-full shadow-lg text-slate-700 transition">
+<span class="material-icons-outlined text-lg">chevron_right</span>
+</button>
+</div>
+<div class="p-2 bg-slate-50 dark:bg-slate-800">
+<span id="cardCategoria" class="text-[10px] uppercase font-bold font-mono text-slate-500 tracking-wider">Categoria</span>
+<h3 id="cardNome" class="text-primary dark:text-white text-sm font-bold uppercase mt-1 mb-1 leading-tight">Nome do Ator</h3>
+<p id="cardLocalizacao" class="text-xs uppercase font-mono text-slate-500 mb-2">Região + Estado</p>
+<button class="w-full border-2 border-primary dark:border-secondary py-1 text-xs font-bold uppercase text-primary dark:text-secondary hover:bg-primary hover:text-white dark:hover:bg-secondary dark:hover:text-primary transition">
+Ver Perfil &gt;
+</button>
+</div>
+</div>
+<div class="absolute bottom-6 left-1/2 -translate-x-1/2 flex space-x-2">
+<button class="bg-primary text-white w-8 h-8 flex items-center justify-center rounded-sm hover:opacity-90">
+<span class="material-icons-outlined">add</span>
+</button>
+<button class="bg-primary text-white w-8 h-8 flex items-center justify-center rounded-sm hover:opacity-90">
+<span class="material-icons-outlined">remove</span>
+</button>
+</div>
+</div>
+</main>
+
+<!-- Linha Gradiente Separadora -->
+<div class="w-full h-0.5" style="background: linear-gradient(to right, #662D91, #CC651E, #662D91);"></div>
+
+<!-- SEÇÃO: Navegação por Categorias -->
+<section class="max-w-7xl mx-auto px-4 py-16">
+<div class="mb-8">
+<div class="flex items-center gap-2 text-xs uppercase font-bold tracking-[0.2em] text-primary font-display mb-2">
+<span class="w-2 h-2 rounded-full" style="background-color:#CC651E"></span>
+<span style="color:#CC651E">NAVEGAÇÃO POR CATEGORIAS</span>
+</div>
+<h2 class="text-3xl font-leluja text-accent dark:text-white">EXPLORE POR CATEGORIAS</h2>
+</div>
+<div class="relative">
+<!-- Controles do carrossel -->
+<button id="carrosselPrev" class="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-4 z-10 w-12 h-12 bg-white dark:bg-slate-800 rounded-full shadow-lg flex items-center justify-center hover:bg-slate-50 transition-all">
+<span class="material-icons-outlined">chevron_left</span>
+</button>
+<button id="carrosselNext" class="absolute right-0 top-1/2 -translate-y-1/2 translate-x-4 z-10 w-12 h-12 bg-white dark:bg-slate-800 rounded-full shadow-lg flex items-center justify-center hover:bg-slate-50 transition-all">
+<span class="material-icons-outlined">chevron_right</span>
+</button>
+
+<!-- Container do carrossel -->
+<div class="overflow-hidden -mx-2">
+<div id="carrosselExplore" class="flex transition-transform duration-500 ease-out">
+<!-- Card 1 - Artesãos -->
+<a class="relative group h-48 overflow-hidden flex-shrink-0 mx-2" style="width: calc(25% - 16px); min-width:260px;" href="#">
+<img alt="Artesão" class="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" src="https://s2.glbimg.com/PtmlZYm0F56NNGZugKrkceOgzo0=/smart/e.glbimg.com/og/ed/f/original/2020/08/03/5-artesaos-brasileiros-que-voce-deveria-conhecer-04.jpg"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent"></div>
+<div class="absolute bottom-4 left-5 flex items-center gap-2">
+<span class="material-icons-outlined text-white text-2xl">handyman</span>
+<span class="text-white font-bold text-xl font-leluja">Artesãos</span>
+</div>
+</a>
+
+<!-- Card 2 - Eventos -->
+<a class="relative group h-48 overflow-hidden flex-shrink-0 mx-2" style="width: calc(25% - 16px); min-width:260px;" href="#">
+<img alt="Eventos" class="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" src="https://rotacult.com.br/wp-content/uploads/2024/12/Foto-2-_-Artesa-Irinea-_-Mostra-Alagoas-534x462.jpg"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent"></div>
+<div class="absolute bottom-4 left-5 flex items-center gap-2">
+<span class="material-icons-outlined text-white text-2xl">event</span>
+<span class="text-white font-bold text-xl font-leluja">Eventos</span>
+</div>
+</a>
+
+<!-- Card 3 - Lojas e galerias -->
+<a class="relative group h-48 overflow-hidden flex-shrink-0 mx-2" style="width: calc(25% - 16px); min-width:260px;" href="#">
+<img alt="Lojas" class="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" src="https://dwsemanadedesign.com.br/wp-content/uploads/2022/02/loja-design-artesanato-sao-paulo-1-scaled.jpg"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent"></div>
+<div class="absolute bottom-4 left-5 flex items-center gap-2">
+<span class="material-icons-outlined text-white text-2xl">storefront</span>
+<span class="text-white font-bold text-xl font-leluja">Lojas e galerias</span>
+</div>
+</a>
+
+<!-- Card 4 - Indicações geográficas -->
+<a class="relative group h-48 overflow-hidden flex-shrink-0 mx-2" style="width: calc(25% - 16px); min-width:260px;" href="#">
+<img alt="Indicações geográficas" class="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" src="https://cdn.shopify.com/s/files/1/0039/5195/1987/files/whatsapp-image-2024-02-27-at-16.54.08-3.jpg?v=1709063878"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent"></div>
+<div class="absolute bottom-4 left-5 flex items-center gap-2">
+<span class="material-icons-outlined text-white text-2xl">public</span>
+<span class="text-white font-bold text-xl font-leluja">Indicações<br/>geográficas</span>
+</div>
+</a>
+
+<!-- Card 5 - Eventos -->
+<a class="relative group h-48 overflow-hidden flex-shrink-0 mx-2" style="width: calc(25% - 16px); min-width:260px;" href="#">
+<img alt="Eventos" class="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" src="https://www.sps.ce.gov.br/wp-content/uploads/sites/16/2023/09/WhatsApp-Image-2023-09-26-at-14.20.57.jpeg"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent"></div>
+<div class="absolute bottom-4 left-5 flex items-center gap-2">
+<span class="material-icons-outlined text-white text-2xl">event</span>
+<span class="text-white font-bold text-xl font-leluja">Eventos</span>
+</div>
+</a>
+
+<!-- Card 6 - Indicações geográficas -->
+<a class="relative group h-48 overflow-hidden flex-shrink-0 mx-2" style="width: calc(25% - 16px); min-width:260px;" href="#">
+<img alt="Indicações" class="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" src="https://cloudfront-us-east-1.images.arcpublishing.com/estadao/PD6IWH6JKBJ7DC3PN32XYJK4CI.jpg"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent"></div>
+<div class="absolute bottom-4 left-5 flex items-center gap-2">
+<span class="material-icons-outlined text-white text-2xl">public</span>
+<span class="text-white font-bold text-xl leading-tight font-leluja">Indicações<br/>geográficas</span>
+</div>
+</a>
+</div>
+</div>
+</div>
+</section>
+
+<!-- Linha Gradiente Separadora -->
+<div class="w-full h-0.5" style="background: linear-gradient(to right, #662D91, #CC651E, #662D91);"></div>
+
+<!-- SEÇÃO: Notícias do Artesanato -->
+<section class="w-full bg-white dark:bg-slate-900/50 py-20">
+<div class="max-w-7xl mx-auto px-4">
+<div class="flex items-center gap-2 text-xs uppercase font-bold tracking-[0.2em] text-primary font-display mb-2">
+<span class="w-2 h-2 rounded-full" style="background-color:#CC651E"></span>
+<span style="color:#CC651E">ATUALIZAÇÕES DO SETOR</span>
+</div>
+<h2 class="text-3xl font-leluja text-accent dark:text-white mb-10">NOTÍCIAS DO ARTESANATO</h2>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
+<!-- Notícias Fixadas - Esquerda -->
+<div class="lg:col-span-2 space-y-8">
+<!-- Notícia em Destaque -->
+<div class="bg-slate-50 dark:bg-slate-900/40 p-5 flex flex-col md:flex-row gap-6 items-center border border-slate-100 dark:border-slate-800">
+<div class="w-full md:w-2/5">
+<img alt="Mapeamento Econômico do Artesanato Brasileiro 2024" class="shadow-lg" src="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgN6Tz-meFAmpTVpOkan-i4O0xglc2iljzB4znxCrVe3Rphf5ce5xuFEdlSoKTBfD0eMeNUDkGn4v9twCKqZ6ULOhQpHA32UdG0HTZqOFErWOCBN9WpMwCkuQJyOVtYjEDoVIWvZkxRlys/s1600/FIL_1_~1.JPG"/>
+</div>
+<div class="w-full md:w-3/5">
+<div class="flex items-center gap-2 mb-3">
+<span class="material-icons-outlined text-secondary">push_pin</span>
+<span class="inline-flex items-center gap-1 text-[10px] uppercase font-bold text-blue-600">
+<span class="material-icons-outlined text-xs">analytics</span> Reportagem Especial
+</span>
+</div>
+<h3 class="text-lg font-bold text-accent dark:text-white leading-tight mb-3">Mapeamento Econômico do Artesanato Brasileiro 2024</h3>
+<p class="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 mb-4">
+Um estudo aprofundado sobre o impacto das novas leis de incentivo e a digitalização das vendas no mercado artesanal nacional.
+</p>
+<div class="flex items-center gap-4 text-[11px] font-semibold text-slate-400">
+<span>Há 2 horas</span>
+<span>•</span>
+<span>8 min leitura</span>
+</div>
+</div>
+</div>
+
+<!-- Grid de Conteúdos -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+<!-- Vídeo -->
+<div class="bg-slate-50 dark:bg-slate-900/40 overflow-hidden border border-slate-100 dark:border-slate-800 hover:border-primary transition-colors cursor-pointer h-full flex flex-col">
+    <div class="relative w-full" style="padding-top: 56.25%;">
+        <img alt="Mestres do Ofício" class="absolute inset-0 w-full h-full object-cover" src="https://midias.diariodepernambuco.com.br/static/app/noticia_127983242361/2019/01/08/773123/20190108090406239540e.jpg"/>
+        <div class="absolute inset-0 bg-black/30"></div>
+    </div>
+    <div class="p-5 flex flex-col justify-between flex-grow">
+        <div>
+            <span class="text-[8px] font-bold text-orange-500 uppercase tracking-widest block mb-2">Vídeo</span>
+            <h4 class="font-bold text-sm text-accent dark:text-white mb-2">Mestres do Ofício: Série Documental</h4>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Assista à nova temporada explorando os teares manuais do Sul.</p>
+        </div>
+        <div class="text-[9px] font-semibold text-slate-400 mt-4">Há 5 horas</div>
+    </div>
+</div>
+
+<!-- Artigo -->
+<div class="bg-slate-50 dark:bg-slate-900/40 overflow-hidden border border-slate-100 dark:border-slate-800 hover:border-primary transition-colors cursor-pointer h-full flex flex-col">
+<div class="aspect-video bg-sand/30 dark:bg-slate-800 p-0 flex items-center justify-center flex-shrink-0 border-b border-slate-100 dark:border-slate-700">
+    <img alt="Tendências: Design e Tradição" class="w-full h-full object-cover" src="https://agenciasebrae.com.br/wp-content/uploads/2023/03/woman-7837982_1920_p12473_cover_image_resized.jpg"/>
+</div>
+<div class="p-5 flex flex-col justify-between flex-grow">
+<div>
+<span class="text-[8px] font-bold text-purple-500 uppercase tracking-widest block mb-2">Artigo</span>
+<h4 class="font-bold text-sm text-accent dark:text-white mb-2">Tendências: Design e Tradição</h4>
+<p class="text-xs text-slate-500 dark:text-slate-400">Como o design contemporâneo está se aliando às técnicas ancestrais.</p>
+</div>
+<div class="text-[9px] font-semibold text-slate-400 mt-4">Ontem</div>
+</div>
+</div>
+</div>
+</div>
+
+<!-- Últimas Notícias - Direita -->
+<div class="flex flex-col h-full">
+<h3 class="font-bold text-accent dark:text-white flex items-center gap-2 px-2 mb-4">Últimas Notícias</h3>
+<div class="space-y-4 overflow-y-auto custom-scrollbar max-h-[580px]">
+<!-- Card Notícia 1 -->
+<div class="bg-slate-50 dark:bg-slate-900/40 p-5 border border-slate-100 dark:border-slate-800 hover:border-primary transition-colors cursor-pointer">
+<span class="text-[9px] font-bold text-blue-500 uppercase tracking-widest block mb-2">Hoje, 14:30</span>
+<h5 class="font-bold text-sm text-accent dark:text-white mb-2 line-clamp-2">SEBRAE anuncia novos editais de apoio ao exportador artesão.</h5>
+<p class="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">Inscrições começam na próxima segunda-feira com oportunidades para pequenos empreendimentos.</p>
+</div>
+
+<!-- Card Notícia 2 -->
+<div class="bg-slate-50 dark:bg-slate-900/40 p-5 border border-slate-100 dark:border-slate-800 hover:border-primary transition-colors cursor-pointer">
+<span class="text-[9px] font-bold text-slate-400 uppercase tracking-widest block mb-2">Ontem, 16:45</span>
+<h5 class="font-bold text-sm text-accent dark:text-white mb-2 line-clamp-2">Exposição em Milão destaca peças em fibra de buriti do Maranhão.</h5>
+<p class="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">Artesãos maranhenses conquistam espaço em uma das maiores galerias de design europeu.</p>
+</div>
+
+<!-- Card Notícia 3 -->
+<div class="bg-slate-50 dark:bg-slate-900/40 p-5 border border-slate-100 dark:border-slate-800 hover:border-primary transition-colors cursor-pointer">
+<span class="text-[9px] font-bold text-slate-400 uppercase tracking-widest block mb-2">Ontem, 11:20</span>
+<h5 class="font-bold text-sm text-accent dark:text-white mb-2 line-clamp-2">Novas diretrizes para o Selo de Qualidade do Artesanato são publicadas.</h5>
+<p class="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">Ministério da Economia lança padrões atualizados para certificação de produtos artesanais.</p>
+</div>
+
+<!-- Card Notícia 4 -->
+<div class="bg-slate-50 dark:bg-slate-900/40 p-5 border border-slate-100 dark:border-slate-800 hover:border-primary transition-colors cursor-pointer">
+<span class="text-[9px] font-bold text-slate-400 uppercase tracking-widest block mb-2">2 dias atrás, 09:15</span>
+<h5 class="font-bold text-sm text-accent dark:text-white mb-2 line-clamp-2">Artesãos de Sergipe criam cooperativa para exportação de rendas.</h5>
+<p class="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">Iniciativa visa ampliar mercados internacionais e criar novos empregos na região.</p>
+</div>
+
+<!-- Card Notícia 5 -->
+<div class="bg-slate-50 dark:bg-slate-900/40 p-5 border border-slate-100 dark:border-slate-800 hover:border-primary transition-colors cursor-pointer">
+<span class="text-[9px] font-bold text-slate-400 uppercase tracking-widest block mb-2">3 dias atrás, 14:00</span>
+<h5 class="font-bold text-sm text-accent dark:text-white mb-2 line-clamp-2">Programa de capacitação digital para artesãs é lançado em Pernambuco.</h5>
+<p class="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">Mais de 200 mulheres artesãs serão treinadas em ferramentas de marketing digital.</p>
+</div>
+
+<!-- Card Notícia 6 -->
+<div class="bg-slate-50 dark:bg-slate-900/40 p-5 border border-slate-100 dark:border-slate-800 hover:border-primary transition-colors cursor-pointer">
+<span class="text-[9px] font-bold text-slate-400 uppercase tracking-widest block mb-2">4 dias atrás, 10:30</span>
+<h5 class="font-bold text-sm text-accent dark:text-white mb-2 line-clamp-2">Mercado de artesanato sustentável cresce 35% em 2024.</h5>
+<p class="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">Produtos eco-friendly ganham cada vez mais espaço nas preferências dos consumidores.</p>
+</div>
+</div>
+
+<button class="w-full mt-4 py-3 text-white font-bold text-xs transition-colors" style="background-color: #0B2574;" onmouseover="this.style.backgroundColor='#082054'" onmouseout="this.style.backgroundColor='#0B2574'">
+Ver todas as notícias
+</button>
+</div>
+</div>
+</div>
+</section>
+
+<!-- SEÇÃO: Inteligência do Artesanato -->
+<section class="bg-slate-50 dark:bg-slate-900/50 py-20">
+<div class="max-w-7xl mx-auto px-4">
+<div class="mb-16">
+<div>
+<div class="flex items-center gap-2 text-xs uppercase font-bold tracking-[0.2em] text-primary font-display mb-2">
+<span class="w-2 h-2 rounded-full" style="background-color:#CC651E"></span>
+<span style="color:#CC651E">CONHECIMENTO E DADOS</span>
+</div>
+<h2 class="text-3xl font-leluja text-accent dark:text-white">INTELIGÊNCIA DO SETOR</h2>
+</div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-8 lg:auto-rows-max">
+<!-- Conteúdo Principal (Esquerda) -->
+<div class="lg:col-span-2">
+<!-- Tabs -->
+<div class="flex gap-8 border-b border-slate-200 dark:border-slate-800 mb-8">
+<button class="tab-btn pb-4 text-sm font-bold text-primary border-b-2 border-primary" data-tab="estudos">Estudos e Pesquisas</button>
+<button class="tab-btn pb-4 text-sm font-bold text-slate-400 hover:text-slate-600 transition-colors" data-tab="canal">Canal</button>
+</div>
+
+<!-- Estudos e Pesquisas -->
+<div id="tab-estudos" class="tab-content active">
+    <div class="flex flex-wrap gap-2 mb-8">
+        <select class="px-4 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full text-xs font-bold">
+            <option>Tipo de conteúdo</option>
+            <option>Dashboard</option>
+            <option>Pesquisa Econômica</option>
+            <option>Mapeamento</option>
+            <option>Artigo Acadêmico</option>
+            <option>Estudo Qualitativo</option>
+        </select>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <!-- Dashboard -->
+        <a href="#" class="group cursor-pointer">
+            <div class="h-36 overflow-hidden mb-2 shadow-sm border border-slate-100 dark:border-slate-800">
+                <img src="https://redeartesanatobrasil.com.br/wp-content/uploads/2021/07/4-1200x800.jpg" alt="Painel Interativo 2026" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"/>
+            </div>
+            <span class="text-[9px] uppercase font-bold text-blue-500">Dashboard</span>
+            <h4 class="font-bold text-xs mt-1 group-hover:text-primary transition-colors">Painel Interativo 2026</h4>
+            <p class="text-[10px] text-slate-500 mt-1">Acompanhe os principais indicadores do setor artesanal em tempo real.</p>
+        </a>
+        <!-- Pesquisa Econômica -->
+        <a href="#" class="group cursor-pointer">
+            <div class="h-36 overflow-hidden mb-2 shadow-sm border border-slate-100 dark:border-slate-800">
+                <img src="https://redeartesanatobrasil.com.br/wp-content/uploads/2021/08/pexels-plato-terentev-5891540-1200x800.jpg" alt="Panorama Setorial 2024" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"/>
+            </div>
+            <span class="text-[9px] uppercase font-bold text-green-600">Pesquisa</span>
+            <h4 class="font-bold text-xs mt-1 group-hover:text-primary transition-colors">Panorama Setorial 2024</h4>
+            <p class="text-[10px] text-slate-500 mt-1">Relatório abrangente sobre a economia artesanal brasileira.</p>
+        </a>
+        <!-- Estudo Qualitativo -->
+        <a href="#" class="group cursor-pointer">
+            <div class="h-36 overflow-hidden mb-2 shadow-sm border border-slate-100 dark:border-slate-800">
+                <img src="https://artesol.org.br/wp-content/uploads/2024/11/Acervo-Mapearte_-Uziel-Paixao-faz-miniaturas-de-embacacoes-e-de-caminhao-de-som.-Candido-Menses-Sede-IMG_5313-scaled.jpg" alt="Mapeamento Social" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"/>
+            </div>
+            <span class="text-[9px] uppercase font-bold text-purple-600">Estudo</span>
+            <h4 class="font-bold text-xs mt-1 group-hover:text-primary transition-colors">Mapeamento Social</h4>
+            <p class="text-[10px] text-slate-500 mt-1">Análise qualitativa de impactos social em comunidades artesanais.</p>
+        </a>
+        <!-- Card extra 4 -->
+        <a href="#" class="group cursor-pointer">
+            <div class="h-36 overflow-hidden mb-2 shadow-sm border border-slate-100 dark:border-slate-800">
+                <img src="Imagem de exemplo/Imagem-de-exemplo-card.png" alt="Card Exemplo 4" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"/>
+            </div>
+            <span class="text-[9px] uppercase font-bold text-yellow-600">Insight</span>
+            <h4 class="font-bold text-xs mt-1 group-hover:text-primary transition-colors">Card Exemplo 4</h4>
+            <p class="text-[10px] text-slate-500 mt-1">Conteúdo adicional para visualização 6 por vez.</p>
+        </a>
+        <!-- Card extra 5 -->
+        <a href="#" class="group cursor-pointer">
+            <div class="h-36 overflow-hidden mb-2 shadow-sm border border-slate-100 dark:border-slate-800">
+                <img src="Imagem de exemplo/Imagem-de-exemplo-card.png" alt="Card Exemplo 5" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"/>
+            </div>
+            <span class="text-[9px] uppercase font-bold text-pink-600">Dica</span>
+            <h4 class="font-bold text-xs mt-1 group-hover:text-primary transition-colors">Card Exemplo 5</h4>
+            <p class="text-[10px] text-slate-500 mt-1">Outro conteúdo para completar 6 cards.</p>
+        </a>
+        <!-- Card extra 6 -->
+        <a href="#" class="group cursor-pointer">
+            <div class="h-36 overflow-hidden mb-2 shadow-sm border border-slate-100 dark:border-slate-800">
+                <img src="Imagem de exemplo/Imagem-de-exemplo-card.png" alt="Card Exemplo 6" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"/>
+            </div>
+            <span class="text-[9px] uppercase font-bold text-gray-600">Dados</span>
+            <h4 class="font-bold text-xs mt-1 group-hover:text-primary transition-colors">Card Exemplo 6</h4>
+            <p class="text-[10px] text-slate-500 mt-1">Visualização de 6 cards por vez.</p>
+        </a>
+    </div>
+    <div class="flex justify-start mt-4">
+        <button class="px-6 py-2 border-2 border-primary text-primary bg-transparent font-bold text-xs hover:bg-primary hover:text-white transition-colors inline-block">Ver todos os conteúdos</button>
+    </div>
+</div>
+</div>
+
+<!-- Sidebar: Estatísticas Rápidas -->
+<div class="space-y-4">
+<div class="px-2 mb-6">
+    <h3 class="font-bold text-accent dark:text-white flex items-center gap-2 mb-2">Dados em Destaque</h3>
+    <p class="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
+        <span class="material-icons-outlined text-xs">schedule</span>
+        Última atualização: Janeiro/2026
+    </p>
+</div>
+
+<!-- Card 1 - Artesãos ativos -->
+<div class="group bg-gradient-to-br from-[#0B2574] to-[#082054] p-6 shadow-lg hover:shadow-2xl hover:scale-105 transition-all duration-300 cursor-pointer border-2 border-transparent hover:border-[#C4DC53]">
+    <div class="flex items-center justify-between mb-3">
+        <p class="text-[10px] uppercase font-bold text-white tracking-widest">Artesãos ativos</p>
+        <span class="material-icons-outlined text-[#C4DC53] text-2xl">people</span>
+    </div>
+    <p class="text-4xl font-bold text-white mb-1 counter" data-target="12847">0</p>
+    <div class="h-1 w-16 bg-[#C4DC53] rounded-full transition-all duration-300 group-hover:w-full"></div>
+</div>
+
+<!-- Card 2 - Faturamento Anual -->
+<div class="group bg-gradient-to-br from-[#C4DC53] to-[#a8b945] p-6 shadow-lg hover:shadow-2xl hover:scale-105 transition-all duration-300 cursor-pointer border-2 border-transparent hover:border-[#520F65]">
+    <div class="flex items-center justify-between mb-3">
+        <p class="text-[10px] uppercase font-bold text-[#520F65] tracking-widest">Faturamento Anual</p>
+        <span class="material-icons-outlined text-[#520F65] text-2xl">attach_money</span>
+    </div>
+    <p class="text-4xl font-bold text-[#520F65] mb-1">R$ <span class="counter" data-target="2.3">0</span>B</p>
+    <div class="h-1 w-16 bg-[#520F65] rounded-full transition-all duration-300 group-hover:w-full"></div>
+</div>
+
+<!-- Card 3 - Produtos Únicos -->
+<div class="group bg-gradient-to-br from-[#520F65] to-[#3d0b4d] p-6 shadow-lg hover:shadow-2xl hover:scale-105 transition-all duration-300 cursor-pointer border-2 border-transparent hover:border-[#C4DC53]">
+    <div class="flex items-center justify-between mb-3">
+        <p class="text-[10px] uppercase font-bold text-white tracking-widest">Produtos Únicos</p>
+        <span class="material-icons-outlined text-[#C4DC53] text-2xl">inventory_2</span>
+    </div>
+    <p class="text-4xl font-bold text-white mb-1 counter" data-target="847">0</p>
+    <div class="h-1 w-16 bg-[#C4DC53] rounded-full transition-all duration-300 group-hover:w-full"></div>
+</div>
+
+<!-- Botão Ver Dashboard -->
+<button class="w-full mt-4 px-6 py-3 font-bold text-xs transition-all duration-300 flex items-center justify-center gap-2 hover:gap-3 border-2 text-[#0B2574] hover:text-white" style="border-color: #0B2574; background-color: transparent;" onmouseover="this.style.backgroundColor='#0B2574'" onmouseout="this.style.backgroundColor='transparent'">
+    <span class="material-icons-outlined text-sm">dashboard</span>
+    <span>Ver dashboard</span>
+    <span class="material-icons-outlined text-sm">arrow_forward</span>
+</button>
+</div>
+</div>
+</section>
+
+<!-- SEÇÃO: Institucional -->
+<section class="bg-accent-beige border-t border-gray-200">
+<div class="max-w-7xl mx-auto px-6 lg:px-12 py-20 flex flex-col lg:flex-row gap-12 lg:gap-24 items-center ml-16 md:ml-auto">
+<div class="lg:w-1/2">
+<div class="flex items-center gap-2 mb-6">
+    <span class="w-2 h-2 bg-primary"></span>
+    <span class="uppercase tracking-widest text-xs font-bold text-primary font-mono">Institucional</span>
+</div>
+<h2 class="text-4xl lg:text-5xl font-leluja text-primary mb-6 leading-tight">
+    Centro Sebrae de Referência do Artesanato Brasileiro
+</h2>
+<p class="text-base text-slate-700 font-display leading-relaxed mb-8 max-w-xl">
+    Conectamos saberes, territórios e mercados. Uma plataforma nacional dedicada à valorização do artesanato brasileiro como patrimônio cultural e ativo econômico.
+</p>
+<div class="flex flex-wrap gap-0">
+<button class="bg-primary text-secondary font-bold py-4 px-8 border border-primary hover:bg-transparent hover:text-primary transition-colors uppercase text-sm tracking-wider font-mono">
+    Visite o CRAB
+</button>
+<button class="bg-transparent border border-primary text-primary font-bold py-4 px-8 hover:bg-primary hover:text-secondary transition-colors uppercase text-sm tracking-wider font-mono">
+    Conheça o espaço
+</button>
+</div>
+</div>
+<div class="lg:w-1/2 w-full">
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+<a class="bg-white p-8 border-2 border-primary hover:border-primary hover:bg-primary/5 transition-all group flex flex-col items-start" href="#">
+    <div class="flex items-center mb-4">
+        <span class="material-icons-outlined text-primary text-4xl mr-4 flex items-center justify-center" style="background: #C4DC53; border-radius: 50%; width: 48px; height: 48px;">schedule</span>
+        <span class="material-icons-outlined text-primary text-2xl ml-auto">arrow_forward</span>
+    </div>
+    <h4 class="font-bold text-primary text-lg mb-1 font-mono">Agende sua visita</h4>
+    <p class="text-base text-slate-700 group-hover:text-primary font-display">Reserve seu horário online.</p>
+</a>
+<a class="bg-white p-8 border-2 border-primary hover:border-primary hover:bg-primary/5 transition-all group flex flex-col items-start" href="#">
+    <div class="flex items-center mb-4">
+        <span class="material-icons-outlined text-primary text-4xl mr-4 flex items-center justify-center" style="background: #C4DC53; border-radius: 50%; width: 48px; height: 48px;">info</span>
+        <span class="material-icons-outlined text-primary text-2xl ml-auto">arrow_forward</span>
+    </div>
+    <h4 class="font-bold text-primary text-lg mb-1 font-mono">Sobre o CRAB</h4>
+    <p class="text-base text-slate-700 group-hover:text-primary font-display">Nossa história e missão.</p>
+</a>
+<a class="bg-white p-8 border-2 border-primary hover:border-primary hover:bg-primary/5 transition-all group flex flex-col items-start sm:col-span-2" href="#">
+    <div class="flex items-center mb-4">
+        <span class="material-icons-outlined text-primary text-4xl mr-4 flex items-center justify-center" style="background: #C4DC53; border-radius: 50%; width: 48px; height: 48px;">calendar_today</span>
+        <span class="material-icons-outlined text-primary text-2xl ml-auto">arrow_forward</span>
+    </div>
+    <h4 class="font-bold text-primary text-lg mb-1 font-mono">Programação Completa</h4>
+    <p class="text-base text-slate-700 group-hover:text-primary font-display">Oficinas, palestras e eventos especiais.</p>
+</a>
+</div>
+</div>
+</div>
+</section>
+
+<!-- SEÇÃO: Footer/Rodapé -->
+<footer class="bg-primary border-t-0 py-16 text-white">
+<div class="max-w-7xl mx-auto px-4">
+<!-- Seção Principal: 4 Colunas -->
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 mb-12">
+<!-- Coluna 1: Contato -->
+<div>
+<h3 class="font-bold text-secondary mb-6 flex items-center gap-2">
+<span class="material-icons-outlined text-secondary">mail</span> Fale Conosco
+</h3>
+<form class="space-y-3">
+<input type="text" placeholder="Seu nome" class="w-full px-4 py-2 bg-white border border-secondary text-primary text-sm focus:ring-2 focus:ring-secondary transition-all"/>
+<input type="email" placeholder="Seu email" class="w-full px-4 py-2 bg-white border border-secondary text-primary text-sm focus:ring-2 focus:ring-secondary transition-all"/>
+<textarea placeholder="Sua mensagem" rows="3" class="w-full px-4 py-2 bg-white border border-secondary text-primary text-sm focus:ring-2 focus:ring-secondary transition-all"></textarea>
+<button class="w-full py-2 bg-secondary text-primary font-bold text-sm hover:bg-primary hover:text-secondary transition-all">
+Enviar
+</button>
+</form>
+</div>
+
+<!-- Coluna 2: Mapa do Site -->
+<div>
+<h3 class="font-bold text-secondary mb-6 flex items-start gap-2">
+ Mapa do Site
+</h3>
+<ul class="space-y-2 text-sm">
+<li><a href="#" class="text-white hover:text-secondary transition-colors">Home</a></li>
+<li><a href="#" class="text-white hover:text-secondary transition-colors">Artesanato no Brasil</a></li>
+<li><a href="#" class="text-white hover:text-secondary transition-colors">Estudos e Pesquisas</a></li>
+<li><a href="#" class="text-white hover:text-secondary transition-colors">Canal CRAB</a></li>
+<li><a href="#" class="text-white hover:text-secondary transition-colors">Sobre</a></li>
+<li><a href="#" class="text-white hover:text-secondary transition-colors">Visite</a></li>
+</ul>
+</div>
+
+<!-- Coluna 3: Sobre CRAB -->
+<div>
+<h3 class="font-bold text-secondary mb-6 flex items-center gap-2">
+<span class="material-icons-outlined text-secondary">info</span> Sobre
+</h3>
+<ul class="space-y-2 text-sm">
+<li><a href="#" class="text-white hover:text-secondary transition-colors">Conheça o CRAB</a></li>
+<li><a href="#" class="text-white hover:text-secondary transition-colors">Programação</a></li>
+<li><a href="#" class="text-white hover:text-secondary transition-colors">Exposições</a></li>
+<li><a href="#" class="text-white hover:text-secondary transition-colors">Agende sua visita</a></li>
+<li><a href="#" class="text-white hover:text-secondary transition-colors">Tour Virtual</a></li>
+<li><a href="#" class="text-white hover:text-secondary transition-colors">Google Arts & Culture</a></li>
+</ul>
+</div>
+
+<!-- Coluna 4: Informações Institucionais -->
+<div>
+<h3 class="font-bold text-secondary mb-6 flex items-center gap-2">
+<span class="material-icons-outlined text-secondary">business</span> Institucional
+</h3>
+<div class="space-y-4 text-sm">
+    <div>
+        <p class="font-semibold text-white mb-1">Endereço</p>
+        <p class="text-white">Praça Tiradentes, Nº 67 ao 71 - Centro, Rio de Janeiro - RJ, 20060-070.</p>
+    </div>
+    <div>
+        <p class="font-semibold text-white mb-1">Funcionamento</p>
+        <p class="text-white">Terça-Sábado 10h às 17h</p>
+    </div>
+</div>
+</div>
+</div>
+
+<!-- Divisor -->
+<div class="border-t border-slate-200 dark:border-slate-800 my-12"></div>
+
+<!-- Rodapé Inferior: Informações Legais e Redes -->
+<div class="flex flex-col md:flex-row justify-between items-center gap-8">
+<div class="flex flex-col md:flex-row items-center gap-8 flex-1">
+<div class="flex items-center gap-2">
+    <img src="Logotipos/SVG/LOGO CRAB SEBRAE.svg" alt="CRAB SEBRAE" class="h-8">
+</div>
+<p class="text-xs text-white md:ml-4">© 2024 CRAB - Centro Sebrae de Referência do Artesanato Brasileiro. Todos os direitos reservados.</p>
+</div>
+
+<div class="flex gap-4 items-center">
+<div class="flex gap-2 text-xs font-bold text-white">
+<a class="hover:text-secondary transition-colors" href="#">Termos</a>
+<span>•</span>
+<a class="hover:text-secondary transition-colors" href="#">Privacidade</a>
+<span>•</span>
+<a class="hover:text-secondary transition-colors" href="#">Cookies</a>
+</div>
+<div class="flex gap-3 ml-4 border-l border-secondary pl-4">
+<a class="w-10 h-10 rounded-none border border-secondary flex items-center justify-center text-white hover:text-secondary hover:border-white transition-all" href="#" title="Instagram">
+<svg class="w-5 h-5 fill-current" viewBox="0 0 24 24"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 1.366.062 2.633.332 3.608 1.308.975.975 1.246 2.242 1.308 3.607.058 1.266.07 1.646.07 4.85s-.012 3.584-.07 4.85c-.062 1.366-.332 2.633-1.308 3.608-.975.975-2.242 1.246-3.607 1.308-1.266.058-1.646.07-4.85.07s-3.584-.012-4.85-.07c-1.366-.062-2.633-.332-3.608-1.308-.975-.975-1.246-2.242-1.308-3.607-.058-1.266-.07-1.646-.07-4.85s.012-3.584.07-4.85c.062-1.366.332-2.633 1.308-3.608.975-.975 2.242-1.246 3.607-1.308 1.266-.058 1.646-.07 4.85-.07zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948s.014 3.667.072 4.947c.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072s3.667-.014 4.947-.072c4.358-.2 6.78-2.618 6.98-6.98.058-1.281.072-1.689.072-4.948s-.014-3.667-.072-4.947c-.2-4.358-2.618-6.78-6.98-6.98-1.281-.058-1.689-.072-4.948-.072zM12 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.162 6.162 6.162 6.162-2.759 6.162-6.162-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.791-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.209-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"></path></svg>
+</a>
+<a class="w-10 h-10 rounded-none border border-secondary flex items-center justify-center text-white hover:text-secondary hover:border-white transition-all" href="#" title="YouTube">
+<svg class="w-5 h-5 fill-current" viewBox="0 0 24 24"><path d="M19.615 3.184c-3.604-.246-11.631-.245-15.23 0-3.897.266-4.356 2.62-4.385 8.816.029 6.185.484 8.549 4.385 8.816 3.6.245 11.626.246 15.23 0 3.897-.266 4.356-2.62 4.385-8.816-.029-6.185-.484-8.549-4.385-8.816zm-10.615 12.816v-8l8 3.993-8 4.007z"></path></svg>
+</a>
+<a class="w-10 h-10 rounded-none border border-secondary flex items-center justify-center text-white hover:text-secondary hover:border-white transition-all" href="#" title="Facebook">
+<svg class="w-5 h-5 fill-current" viewBox="0 0 24 24"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"></path></svg>
+</a>
+</div>
+</div>
+</div>
+</footer>
+
+<!-- Sidebar de filtros (overlay) -->
+<aside id="filterSidebar" class="bg-sidebar-light dark:bg-sidebar-dark border-l border-slate-200 dark:border-slate-800 flex flex-col">
+<!-- Header da sidebar com botão fechar -->
+<div class="bg-primary text-white px-4 py-3 flex justify-between items-center">
+<div class="flex items-center">
+<span class="material-icons-outlined mr-2">tune</span>
+<h2 class="text-sm font-bold uppercase font-mono">Filtros</h2>
+</div>
+<button id="closeFiltersBtn" class="hover:bg-white/10 p-1 rounded transition">
+<span class="material-icons-outlined">close</span>
+</button>
+</div>
+<div class="custom-scrollbar overflow-y-auto h-full p-4">
+<div class="mb-6">
+<button class="flex items-center justify-between w-full text-xs font-bold uppercase text-primary dark:text-secondary mb-4 pb-2 border-b border-slate-300 dark:border-slate-700 font-mono">
+                        Todas as Regiões
+                        <span class="material-icons-outlined">expand_more</span>
+</button>
+<div class="grid grid-cols-2 gap-y-3 gap-x-4">
+<label class="flex items-center space-x-2 cursor-pointer group">
+<input class="w-3 h-3 text-primary border-slate-300 dark:bg-slate-700 dark:border-slate-600 rounded-none" type="checkbox"/>
+<span class="text-[10px] font-display uppercase text-slate-600 dark:text-slate-400 group-hover:text-primary transition">Norte</span>
+</label>
+<label class="flex items-center space-x-2 cursor-pointer group">
+<input class="w-3 h-3 text-primary border-slate-300 dark:bg-slate-700 dark:border-slate-600 rounded-none" type="checkbox"/>
+<span class="text-[10px] font-display uppercase text-slate-600 dark:text-slate-400 group-hover:text-primary transition">Sudeste</span>
+</label>
+<label class="flex items-center space-x-2 cursor-pointer group">
+<input checked="" class="w-3 h-3 text-primary border-slate-300 dark:bg-slate-700 dark:border-slate-600 rounded-none" type="checkbox"/>
+<span class="text-[10px] font-display uppercase text-primary font-bold">Nordeste</span>
+</label>
+<label class="flex items-center space-x-2 cursor-pointer group">
+<input class="w-3 h-3 text-primary border-slate-300 dark:bg-slate-700 dark:border-slate-600 rounded-none" type="checkbox"/>
+<span class="text-[10px] font-display uppercase text-slate-600 dark:text-slate-400 group-hover:text-primary transition">Sul</span>
+</label>
+<label class="flex items-center space-x-2 cursor-pointer group">
+<input class="w-3 h-3 text-primary border-slate-300 dark:bg-slate-700 dark:border-slate-600 rounded-none" type="checkbox"/>
+<span class="text-[10px] font-display uppercase text-slate-600 dark:text-slate-400 group-hover:text-primary transition">Centro-Oeste</span>
+</label>
+</div>
+</div>
+<div class="mb-6">
+<button class="flex items-center justify-between w-full text-xs font-bold uppercase text-primary dark:text-secondary mb-4 pb-2 border-b border-slate-300 dark:border-slate-700 font-mono">
+                        Todos os Estados
+                        <span class="material-icons-outlined">expand_more</span>
+</button>
+<div class="grid grid-cols-2 gap-y-3 gap-x-4">
+<div class="space-y-3">
+<label class="flex items-center space-x-2 cursor-pointer group"><input class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-slate-600 dark:text-slate-400">Acre</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-slate-600 dark:text-slate-400">Alagoas</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-slate-600 dark:text-slate-400">Amapá</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-slate-600 dark:text-slate-400">Amazonas</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input checked="" class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-primary font-bold">Bahia</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-slate-600 dark:text-slate-400">Ceará</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-slate-600 dark:text-slate-400">Distrito Federal</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input checked="" class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-primary font-bold">Espírito Santo</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-slate-600 dark:text-slate-400">Goiás</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-slate-600 dark:text-slate-400">Maranhão</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input checked="" class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-primary font-bold">Mato Grosso do Sul</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-slate-600 dark:text-slate-400">Mato Grosso</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input checked="" class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-primary font-bold">Minas Gerais</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-slate-600 dark:text-slate-400">Pará</span></label>
+</div>
+<div class="space-y-3">
+<label class="flex items-center space-x-2 cursor-pointer group"><input class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-slate-600 dark:text-slate-400">Paraíba</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input checked="" class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-primary font-bold">Paraná</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-slate-600 dark:text-slate-400">Pernambuco</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-slate-600 dark:text-slate-400">Piauí</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-slate-600 dark:text-slate-400">Rio de Janeiro</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-slate-600 dark:text-slate-400">Rio Grande do Norte</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-slate-600 dark:text-slate-400">Rio Grande do Sul</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input checked="" class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-primary font-bold">Rondônia</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-slate-600 dark:text-slate-400">Roraima</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-slate-600 dark:text-slate-400">Santa Catarina</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input checked="" class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-primary font-bold">São Paulo</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-slate-600 dark:text-slate-400">Sergipe</span></label>
+<label class="flex items-center space-x-2 cursor-pointer group"><input checked="" class="w-3 h-3 text-primary border-slate-300 rounded-none" type="checkbox"/><span class="text-[10px] font-display uppercase text-primary font-bold">Tocantins</span></label>
+</div>
+</div>
+</div>
+</div>
+<div class="p-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex flex-col space-y-2">
+<button id="applyFiltersBtn" class="w-full bg-primary text-white py-2 font-bold uppercase text-xs tracking-widest hover:opacity-90 transition">
+                    Aplicar Filtros
+                </button>
+<button id="clearFiltersBtn" class="w-full bg-transparent text-primary dark:text-secondary py-1.5 font-bold uppercase text-[10px] hover:underline">
+                    Limpar Filtros
+                </button>
+</div>
+</aside>
+<footer class="bg-background-light dark:bg-background-dark py-2 px-8 border-t border-slate-200 dark:border-slate-800 flex justify-between items-center text-[10px] font-mono uppercase text-slate-500">
+<div class="flex space-x-6">
+<div class="flex items-center"><div class="w-2 h-2 rounded-full mr-2" style="background-color: #E0834F;"></div>Artesãos</div>
+<div class="flex items-center"><div class="w-2 h-2 rounded-full mr-2" style="background-color: #E2AE1A;"></div>Outros Atores</div>
+<div class="flex items-center"><div class="w-2 h-2 rounded-full mr-2" style="background-color: #764A7F;"></div>Centros Culturais</div>
+<div class="flex items-center"><div class="w-2 h-2 rounded-full mr-2" style="background-color: #C15262;"></div>Eventos</div>
+</div>
+<div class="flex items-center space-x-4">
+<img src="Logotipos/SVG/LOGO CRAB SEBRAE.svg" alt="CRAB SEBRAE" class="h-6">
+<div class="text-[9px]">
+            © 2024 CRAB - Centro Sebrae de Referência do Artesanato Brasileiro
+        </div>
+</div>
+</footer>
+
+<script>
+// Dados dos atores
+const atores = [
+    {id: 1, categoria: 'Artesãos', subcategoria: 'Artesã', nome: 'Maria das Dores do Barro', regiao: 'Nordeste', estado: 'Pernambuco', lat: -8.0, lng: -34.9, perfil: 'Ceramista com mais de 25 anos de atuação em Tracunhaém, produz esculturas figurativas em barro inspiradas no cotidiano e na religiosidade popular.'},
+    {id: 2, categoria: 'Artesãos', subcategoria: 'Mestre artesão', nome: 'Mestre Antônio do Entalhe', regiao: 'Sudeste', estado: 'Minas Gerais', lat: -19.9, lng: -43.9, perfil: 'Mestre entalhador em madeira, reconhecido pela produção de peças sacras e objetos decorativos ligados à tradição mineira.'},
+    {id: 3, categoria: 'Artesãos', subcategoria: 'Artesã', nome: 'Raimunda da Fibra', regiao: 'Norte', estado: 'Amazonas', lat: -3.1, lng: -60.0, perfil: 'Artesã ribeirinha especializada em cestaria de fibras naturais, com produção vinculada ao uso sustentável de matérias-primas amazônicas.'},
+    {id: 4, categoria: 'Artesãos', subcategoria: 'Artesão', nome: 'João do Couro', regiao: 'Norte', estado: 'Acre', lat: -9.97, lng: -67.8, perfil: 'Artesão especializado em trabalhos com couro e técnicas tradicionais amazônicas, produzindo bolsas e acessórios artesanais.'},
+    {id: 5, categoria: 'Lojas & Galerias', subcategoria: 'Loja de artesanato brasileiro', nome: 'Loja Floresta Viva', regiao: 'Norte', estado: 'Acre', lat: -9.97, lng: -67.8, perfil: 'Loja especializada em produtos artesanais sustentáveis da Amazônia, com ênfase em fibras e técnicas indígenas.'},
+    {id: 6, categoria: 'Outros Atores', subcategoria: 'Curadora', nome: 'Helena Pacheco Nunes', regiao: 'Sudeste', estado: 'São Paulo', lat: -23.5, lng: -46.6, perfil: 'Curadora independente com atuação em exposições e pesquisas sobre artesanato brasileiro e cultura material contemporânea.'},
+    {id: 7, categoria: 'Outros Atores', subcategoria: 'Designer', nome: 'Estúdio Linha do Fazer', regiao: 'Sul', estado: 'Rio Grande do Sul', lat: -30.0, lng: -51.2, perfil: 'Estúdio de design que desenvolve produtos em colaboração com artesãos, integrando técnicas tradicionais e design contemporâneo.'},
+    {id: 8, categoria: 'Outros Atores', subcategoria: 'Pesquisador cultural', nome: 'Carlos Henrique Moura', regiao: 'Centro-Oeste', estado: 'Goiás', lat: -16.7, lng: -49.3, perfil: 'Pesquisador dedicado ao estudo de territórios criativos, cadeias produtivas do artesanato e economia criativa regional.'},
+    {id: 9, categoria: 'Lojas & Galerias', subcategoria: 'Loja de artesanato brasileiro', nome: 'Casa Raiz Brasil', regiao: 'Nordeste', estado: 'Bahia', lat: -12.9, lng: -38.5, perfil: 'Loja especializada na comercialização de artesanato brasileiro, reunindo peças de cerâmica, fibras e têxteis de diversas regiões.'},
+    {id: 10, categoria: 'Lojas & Galerias', subcategoria: 'Galeria de arte brasileira', nome: 'Galeria Brasil Manual', regiao: 'Sudeste', estado: 'Rio de Janeiro', lat: -22.9, lng: -43.2, perfil: 'Galeria dedicada ao artesanato contemporâneo e à valorização de produções que dialogam entre arte, ofício e território.'},
+    {id: 11, categoria: 'Lojas & Galerias', subcategoria: 'Loja gerida por artesãos', nome: 'Coletivo Feira das Mãos', regiao: 'Sul', estado: 'Paraná', lat: -25.4, lng: -49.3, perfil: 'Espaço coletivo de comercialização gerido por artesãos locais, promovendo venda direta e economia solidária.'},
+    {id: 12, categoria: 'Centros Culturais', subcategoria: 'Centro cultural', nome: 'Centro Cultural das Mãos Brasileiras', regiao: 'Centro-Oeste', estado: 'Goiás', lat: -16.7, lng: -49.3, perfil: 'Centro cultural voltado à difusão do artesanato brasileiro por meio de exposições, oficinas e ações educativas.'},
+    {id: 13, categoria: 'Centros Culturais', subcategoria: 'Museu', nome: 'Museu do Fazer Popular', regiao: 'Nordeste', estado: 'Paraíba', lat: -7.1, lng: -34.9, perfil: 'Museu regional dedicado à preservação e divulgação das técnicas artesanais do sertão nordestino.'},
+    {id: 14, categoria: 'Centros Culturais', subcategoria: 'Espaço cultural', nome: 'Casa dos Saberes do Vale', regiao: 'Sudeste', estado: 'Minas Gerais', lat: -18.5, lng: -42.5, perfil: 'Espaço cultural que articula exposições, residências criativas e formação voltadas ao artesanato e à cultura material.'},
+    {id: 15, categoria: 'Eventos', subcategoria: 'Feira de artesanato', nome: 'Feira Nacional do Fazer Manual', regiao: 'Centro-Oeste', estado: 'Distrito Federal', lat: -15.8, lng: -47.9, perfil: 'Evento anual que reúne artesãos de todo o país, promovendo comercialização, intercâmbio cultural e formação.'},
+    {id: 16, categoria: 'Eventos', subcategoria: 'Encontro cultural', nome: 'Encontro de Saberes do Vale', regiao: 'Sudeste', estado: 'Minas Gerais', lat: -19.5, lng: -44.0, perfil: 'Encontro dedicado à troca de saberes entre mestres artesãos, pesquisadores e comunidades tradicionais.'},
+    {id: 17, categoria: 'Eventos', subcategoria: 'Mostra cultural', nome: 'Mostra Brasil Feito à Mão', regiao: 'Sul', estado: 'Santa Catarina', lat: -27.6, lng: -48.5, perfil: 'Mostra cultural que apresenta a diversidade do artesanato brasileiro em diálogo com design e inovação.'},
+    {id: 18, categoria: 'Indicações Geográficas', subcategoria: 'Indicação Geográfica', nome: 'Cerâmica do Vale do Jequitinhonha', regiao: 'Sudeste', estado: 'Minas Gerais', lat: -17.8, lng: -42.6, perfil: 'Produção cerâmica reconhecida por sua identidade territorial, técnica tradicional e transmissão intergeracional.'},
+    {id: 19, categoria: 'Indicações Geográficas', subcategoria: 'Indicação Geográfica', nome: 'Renda de Bilro do Litoral do Ceará', regiao: 'Nordeste', estado: 'Ceará', lat: -3.7, lng: -38.5, perfil: 'Produção têxtil artesanal ligada às comunidades do litoral cearense, marcada por técnica tradicional e identidade cultural.'},
+    {id: 20, categoria: 'Indicações Geográficas', subcategoria: 'Indicação Geográfica', nome: 'Cestaria do Alto Rio Negro', regiao: 'Norte', estado: 'Amazonas', lat: -0.5, lng: -64.8, perfil: 'Produção artesanal indígena reconhecida pelo uso de fibras naturais, grafismos tradicionais e vínculo territorial.'}
+];
+
+// Cores por categoria
+const categoryCores = {
+    'Artesãos': '#E0834F',
+    'Outros Atores': '#E2AE1A',
+    'Centros Culturais': '#764A7F',
+    'Eventos': '#C15262',
+    'Lojas & Galerias': '#B7AC7B',
+    'Indicações Geográficas': '#3C7768'
+};
+
+// Estado da aplicação
+let filteredAtores = [...atores];
+let currentIndex = 0;
+let markers = [];
+
+// Controle do painel de filtros
+const filterSidebar = document.getElementById('filterSidebar');
+const filterBackdrop = document.getElementById('filterBackdrop');
+const openFiltersBtn = document.getElementById('openFiltersBtn');
+const closeFiltersBtn = document.getElementById('closeFiltersBtn');
+const applyFiltersBtn = document.getElementById('applyFiltersBtn');
+const clearFiltersBtn = document.getElementById('clearFiltersBtn');
+
+// Abrir filtros
+openFiltersBtn.addEventListener('click', function() {
+    filterSidebar.classList.add('open');
+    filterBackdrop.classList.add('show');
+    document.body.style.overflow = 'hidden';
+});
+
+// Fechar filtros
+function closeFilters() {
+    filterSidebar.classList.remove('open');
+    filterBackdrop.classList.remove('show');
+    document.body.style.overflow = '';
+}
+
+closeFiltersBtn.addEventListener('click', closeFilters);
+filterBackdrop.addEventListener('click', closeFilters);
+
+// Estado dos filtros
+let selectedCategoria = null; // Armazena categoria selecionada
+let regioesEstados = {
+    'Norte': ['Acre', 'Amapá', 'Amazonas', 'Pará', 'Roraima', 'Rondônia', 'Tocantins'],
+    'Nordeste': ['Alagoas', 'Bahia', 'Ceará', 'Maranhão', 'Paraíba', 'Pernambuco', 'Piauí', 'Rio Grande do Norte', 'Sergipe'],
+    'Sudeste': ['Espírito Santo', 'Minas Gerais', 'Rio de Janeiro', 'São Paulo'],
+    'Sul': ['Paraná', 'Rio Grande do Sul', 'Santa Catarina'],
+    'Centro-Oeste': ['Distrito Federal', 'Goiás', 'Mato Grosso', 'Mato Grosso do Sul']
+};
+
+// Aplicar filtros
+applyFiltersBtn.addEventListener('click', function() {
+    applyFilters();
+    closeFilters();
+});
+
+// Limpar filtros
+clearFiltersBtn.addEventListener('click', function() {
+    document.querySelectorAll('#filterSidebar input[type="checkbox"]').forEach(cb => cb.checked = false);
+    updateFilterStyles();
+    enableAllEstados();
+    filteredAtores = selectedCategoria === 'Todos' ? [...atores] : atores.filter(a => a.categoria === selectedCategoria);
+    if (selectedCategoria === 'Todos' || !selectedCategoria) {
+        document.getElementById('resultCard').style.display = 'none';
+    }
+    updateMap();
+    closeFilters();
+});
+
+// Fechar com ESC
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && filterSidebar.classList.contains('open')) {
+        closeFilters();
+    }
+});
+
+// Atualizar estilos dos filtros selecionados
+function updateFilterStyles() {
+    document.querySelectorAll('#filterSidebar label').forEach(label => {
+        const cb = label.querySelector('input[type="checkbox"]');
+        const text = label.querySelector('span');
+        if (cb.checked) {
+            text.classList.add('font-bold');
+        } else {
+            text.classList.remove('font-bold');
+        }
+    });
+}
+
+// Habilitar todos os estados
+function enableAllEstados() {
+    document.querySelectorAll('#filterSidebar input[type="checkbox"]').forEach(cb => {
+        cb.disabled = false;
+    });
+}
+
+// Desabilitar estados de regiões não selecionadas
+function disableUnrelatedEstados() {
+    const selectedRegioes = Array.from(document.querySelectorAll('#filterSidebar input[type="checkbox"]:checked'))
+        .map(cb => cb.parentElement.textContent.trim())
+        .filter(text => ['Norte', 'Nordeste', 'Sudeste', 'Sul', 'Centro-Oeste'].includes(text));
+    
+    // Se nenhuma região está selecionada, habilitar todos e remover destaque
+    if (selectedRegioes.length === 0) {
+        enableAllEstados();
+        document.querySelectorAll('#filterSidebar label span').forEach(span => {
+            span.classList.remove('highlighted-estado');
+        });
+        return;
+    }
+    
+    const allowedEstados = [];
+    selectedRegioes.forEach(regiao => {
+        allowedEstados.push(...regioesEstados[regiao]);
+    });
+    
+    document.querySelectorAll('#filterSidebar label').forEach(label => {
+        const cb = label.querySelector('input[type="checkbox"]');
+        const span = label.querySelector('span');
+        const text = label.textContent.trim();
+        
+        // Não desabilitar regiões
+        if (['Norte', 'Nordeste', 'Sudeste', 'Sul', 'Centro-Oeste'].includes(text)) {
+            cb.disabled = false;
+            span.classList.remove('highlighted-estado');
+        } else {
+            // É um estado
+            if (allowedEstados.includes(text)) {
+                cb.disabled = false;
+                span.classList.add('highlighted-estado');
+            } else {
+                cb.disabled = true;
+                span.classList.remove('highlighted-estado');
+            }
+        }
+    });
+}
+
+// Event listeners para checkboxes de filtros
+document.querySelectorAll('#filterSidebar input[type="checkbox"]').forEach(cb => {
+    cb.addEventListener('change', function() {
+        updateFilterStyles();
+        disableUnrelatedEstados();
+    });
+});
+
+// Função para aplicar filtros
+function applyFilters() {
+    const selectedRegioes = Array.from(document.querySelectorAll('#filterSidebar input[type="checkbox"]:checked'))
+        .map(cb => cb.parentElement.textContent.trim())
+        .filter(text => ['Norte', 'Nordeste', 'Sudeste', 'Sul', 'Centro-Oeste'].includes(text));
+    
+    const selectedEstados = Array.from(document.querySelectorAll('#filterSidebar input[type="checkbox"]:checked'))
+        .map(cb => cb.parentElement.textContent.trim())
+        .filter(text => !['Norte', 'Nordeste', 'Sudeste', 'Sul', 'Centro-Oeste'].includes(text));
+    
+    // Se nenhum filtro foi selecionado, esconder o card e mostrar todos
+    if (selectedRegioes.length === 0 && selectedEstados.length === 0) {
+        document.getElementById('resultCard').style.display = 'none';
+        filteredAtores = selectedCategoria && selectedCategoria !== 'Todos' 
+            ? atores.filter(a => a.categoria === selectedCategoria)
+            : [...atores];
+        updateMap();
+        return;
+    }
+    
+    // Aplicar filtros de região/estado
+    let filtered = atores.filter(ator => {
+        const regiaoMatch = selectedRegioes.length === 0 || selectedRegioes.includes(ator.regiao);
+        const estadoMatch = selectedEstados.length === 0 || selectedEstados.includes(ator.estado);
+        return regiaoMatch && estadoMatch;
+    });
+    
+    // Se há categoria selecionada, aplicar também
+    if (selectedCategoria && selectedCategoria !== 'Todos') {
+        filtered = filtered.filter(a => a.categoria === selectedCategoria);
+    }
+    
+    filteredAtores = filtered;
+    currentIndex = 0;
+    updateMap();
+    updateCard();
+}
+
+// Filtro por categoria (botões da barra)
+document.querySelectorAll('.bg-secondary .text-primary button:not(#openFiltersBtn)').forEach((btn, index) => {
+    btn.addEventListener('click', function() {
+        // Remove active de todos
+        document.querySelectorAll('.bg-secondary .text-primary button:not(#openFiltersBtn)').forEach(b => {
+            b.classList.remove('bg-primary', 'text-white');
+            b.classList.add('hover:bg-primary', 'hover:text-white');
+        });
+        
+        // Adiciona active no clicado
+        this.classList.add('bg-primary', 'text-white');
+        this.classList.remove('hover:bg-primary', 'hover:text-white');
+        
+        const categorias = ['Todos', 'Artesãos', 'Outros Atores', 'Lojas & Galerias', 'Centros Culturais', 'Eventos', 'Indicações Geográficas'];
+        const categoriaSelecionada = categorias[index];
+        
+        selectedCategoria = categoriaSelecionada;
+        
+        if (categoriaSelecionada === 'Todos') {
+            filteredAtores = [...atores];
+            document.getElementById('resultCard').style.display = 'none';
+        } else {
+            filteredAtores = atores.filter(a => a.categoria === categoriaSelecionada);
+            currentIndex = 0;
+            updateCard();
+        }
+        
+        updateMap();
+    });
+});
+
+// Inicializar o mapa
+var map = L.map('map').setView([-14.2350, -51.9253], 4);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    maxZoom: 18,
+    minZoom: 3
+}).addTo(map);
+
+// Função para atualizar marcadores no mapa
+function updateMap() {
+    // Remove marcadores antigos
+    markers.forEach(m => map.removeLayer(m));
+    markers = [];
+    
+    // Adiciona novos marcadores
+    filteredAtores.forEach((ator, index) => {
+        const marker = L.circleMarker([ator.lat, ator.lng], {
+            radius: 8,
+            fillColor: categoryCores[ator.categoria],
+            color: '#fff',
+            weight: 2,
+            opacity: 1,
+            fillOpacity: 0.8
+        }).addTo(map);
+        
+        marker.on('click', function() {
+            currentIndex = index;
+            updateCard();
+            highlightMarker();
+        });
+        
+        marker.on('mouseover', function() {
+            if (index !== currentIndex) {
+                this.setRadius(10);
+            }
+        });
+        
+        marker.on('mouseout', function() {
+            if (index !== currentIndex) {
+                this.setRadius(8);
+            }
+        });
+        
+        markers.push(marker);
+    });
+    
+    // Destacar o primeiro marcador
+    highlightMarker();
+}
+
+// Função para destacar o marcador selecionado
+function highlightMarker() {
+    markers.forEach((marker, index) => {
+        if (index === currentIndex) {
+            marker.setRadius(12);
+            marker.setStyle({weight: 3, opacity: 1, fillOpacity: 1});
+        } else {
+            marker.setRadius(8);
+            marker.setStyle({weight: 2, opacity: 1, fillOpacity: 0.8});
+        }
+    });
+}
+
+// Função para atualizar card de resultado
+function updateCard() {
+    if (filteredAtores.length === 0) {
+        document.getElementById('resultCard').style.display = 'none';
+        return;
+    }
+    
+    document.getElementById('resultCard').style.display = 'block';
+    const ator = filteredAtores[currentIndex];
+    
+    document.getElementById('cardCounter').textContent = `Resultado ${currentIndex + 1} de ${filteredAtores.length}`;
+    document.getElementById('cardCategoria').textContent = ator.subcategoria.toUpperCase();
+    document.getElementById('cardNome').textContent = ator.nome;
+    document.getElementById('cardLocalizacao').textContent = `${ator.regiao} · ${ator.estado}`;
+    
+    // Destacar o marcador correspondente
+    highlightMarker();
+}
+
+// Navegação entre resultados
+document.getElementById('prevCard').addEventListener('click', function() {
+    currentIndex = (currentIndex - 1 + filteredAtores.length) % filteredAtores.length;
+    updateCard();
+    highlightMarker();
+});
+
+document.getElementById('nextCard').addEventListener('click', function() {
+    currentIndex = (currentIndex + 1) % filteredAtores.length;
+    updateCard();
+    highlightMarker();
+});
+
+// Fechar card
+document.getElementById('closeCard').addEventListener('click', function() {
+    document.getElementById('resultCard').style.display = 'none';
+});
+
+// Busca
+document.querySelector('input[placeholder="Artesãos, técnicas, eventos..."]').addEventListener('input', function(e) {
+    const termo = e.target.value.toLowerCase();
+    
+    if (termo === '') {
+        filteredAtores = [...atores];
+        document.getElementById('resultCard').style.display = 'none';
+        updateMap();
+    } else {
+        filteredAtores = atores.filter(a => 
+            a.nome.toLowerCase().includes(termo) ||
+            a.categoria.toLowerCase().includes(termo) ||
+            a.subcategoria.toLowerCase().includes(termo) ||
+            a.estado.toLowerCase().includes(termo) ||
+            a.regiao.toLowerCase().includes(termo)
+        );
+        currentIndex = 0;
+        updateMap();
+        updateCard();
+    }
+});
+
+// Inicialização
+updateMap();
+
+// Animação de contadores para Dados em Destaque
+function animateCounter(element) {
+    const target = parseFloat(element.getAttribute('data-target'));
+    const duration = 2000; // 2 segundos
+    const step = target / (duration / 16); // 60 FPS
+    let current = 0;
+    
+    const timer = setInterval(() => {
+        current += step;
+        if (current >= target) {
+            current = target;
+            clearInterval(timer);
+        }
+        
+        // Formata o número
+        if (target < 10) {
+            element.textContent = current.toFixed(1);
+        } else {
+            element.textContent = Math.floor(current).toLocaleString('pt-BR');
+        }
+    }, 16);
+}
+
+// Inicializar contadores quando a página carregar
+document.addEventListener('DOMContentLoaded', function() {
+    const counters = document.querySelectorAll('.counter');
+    counters.forEach(counter => {
+        animateCounter(counter);
+    });
+});
+
+// Se o DOM já estiver carregado, executar imediatamente
+if (document.readyState === 'loading') {
+    // Aguardar DOMContentLoaded
+} else {
+    // DOM já está pronto
+    const counters = document.querySelectorAll('.counter');
+    counters.forEach(counter => {
+        animateCounter(counter);
+    });
+}
+</script>
+
+</body></html>
